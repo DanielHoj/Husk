@@ -189,8 +189,10 @@ class IdeaStore:
         text = f"{idea.title}\n{idea.body}"
         embedding = self.embedder.embed(text)
         serialized = self._serialize_f32(embedding)
+        # vec0 virtual tables don't support INSERT OR REPLACE, so delete then insert
+        self.conn.execute("DELETE FROM vec_ideas WHERE id = ?", (idea.id,))
         self.conn.execute(
-            "INSERT OR REPLACE INTO vec_ideas (id, embedding) VALUES (?, ?)",
+            "INSERT INTO vec_ideas (id, embedding) VALUES (?, ?)",
             (idea.id, serialized),
         )
         self.conn.commit()
