@@ -3,14 +3,17 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import struct
 from datetime import datetime, timezone
 
 from ideaflow.core.models import Idea
+from ideaflow.core.embedder import Embedder
 
 
 class IdeaStore:
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: sqlite3.Connection, embedder: Embedder | None = None) -> None:
         self.conn = conn
+        self.embedder = embedder
 
     def add(self, title: str, body: str = "", tags: list[str] | None = None) -> Idea:
         idea = Idea(title=title, body=body, tags=tags or [])
@@ -21,6 +24,9 @@ class IdeaStore:
              idea.created_at, idea.updated_at),
         )
         self.conn.commit()
+        if self.embedder:
+            self._update_embedding(idea)
+            self._update_similarity(idea.id)
         return idea
 
     def get(self, idea_id: str) -> Idea | None:
@@ -167,3 +173,72 @@ class IdeaStore:
             (idea_id,),
         ).fetchall()
         return [{"idea": Idea.from_row(dict(r)), "score": r["score"]} for r in rows]
+
+    # --- Embedding and similarity methods ---
+
+    @staticmethod
+    def _serialize_f32(vec: list[float]) -> bytes:
+        """Serialize a list of floats to bytes using struct."""
+        return struct.pack(f"{len(vec)}f", *vec)
+
+    def _update_embedding(self, idea: Idea) -> None:
+        """Compute and store embedding for an idea."""
+        text = f"{idea.title}\n{idea.body}"
+        embedding = self.embedder.embed(text)
+        serialized = self._serialize_f32(embedding)
+        self.conn.execute(
+            "INSERT OR REPLACE INTO vec_ideas (id, embedding) VALUES (?, ?)",
+            (idea.id, serialized),
+        )
+        self.conn.commit()
+
+    def _update_similarity(self, idea_id: str, threshold: float = 0.5, top_k: int = 5) -> None:
+        """Find similar ideas and populate similarity cache."""
+        # Delete existing similarity entries for this idea
+        self.conn.execute("DELETE FROM similar WHERE idea_id = ?", (idea_id,))
+
+        # Find similar ideas using vector search
+        rows = self.conn.execute(
+            """SELECT id, distance FROM vec_ideas
+               WHERE embedding MATCH (SELECT embedding FROM vec_ideas WHERE id = ?)
+               AND k = ?
+               AND id != ?
+               ORDER BY distance""",
+            (idea_id, top_k, idea_id),
+        ).fetchall()
+
+        # Insert into similar table (convert distance to similarity score)
+        for row in rows:
+            similar_id = row["id"]
+            distance = row["distance"]
+            # Convert distance to similarity (closer = higher score)
+            # Using 1 / (1 + distance) as a simple conversion
+            similarity = 1 / (1 + distance)
+            if similarity >= threshold:
+                self.conn.execute(
+                    "INSERT INTO similar (idea_id, similar_id, score) VALUES (?, ?, ?)",
+                    (idea_id, similar_id, similarity),
+                )
+
+        self.conn.commit()
+
+    def search(self, query: str, limit: int = 10) -> list[Idea]:
+        """Semantic search for ideas matching the query."""
+        if not self.embedder:
+            return []
+
+        # Embed the query
+        query_embedding = self.embedder.embed(query)
+        serialized = self._serialize_f32(query_embedding)
+
+        # Search using vector similarity
+        rows = self.conn.execute(
+            """SELECT i.* FROM ideas i
+               JOIN vec_ideas v ON i.id = v.id
+               WHERE v.embedding MATCH ?
+               AND k = ?
+               ORDER BY distance""",
+            (serialized, limit),
+        ).fetchall()
+
+        return [Idea.from_row(dict(r)) for r in rows]
