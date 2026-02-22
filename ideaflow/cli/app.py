@@ -288,3 +288,11 @@ def done(id_prefix: str = typer.Argument(..., help="Idea ID or prefix")) -> None
         raise typer.Exit(1)
     store.set_status(idea.id, "done")
     typer.echo(f"[{idea.id[:8]}] marked as done")
+
+
+@app.command()
+def mcp():
+    """Start the MCP server over stdio."""
+    from ideaflow.mcp.server import create_server
+    server = create_server()
+    server.run(transport="stdio")
