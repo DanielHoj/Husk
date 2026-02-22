@@ -110,3 +110,60 @@ class IdeaStore:
     def delete(self, idea_id: str) -> None:
         self.conn.execute("DELETE FROM ideas WHERE id = ?", (idea_id,))
         self.conn.commit()
+
+    # --- Link management ---
+
+    def link(self, source_id: str, target_id: str) -> None:
+        self.conn.execute(
+            "INSERT OR IGNORE INTO links (source_id, target_id) VALUES (?, ?)",
+            (source_id, target_id),
+        )
+        self.conn.execute(
+            "INSERT OR IGNORE INTO links (source_id, target_id) VALUES (?, ?)",
+            (target_id, source_id),
+        )
+        self.conn.commit()
+
+    def unlink(self, source_id: str, target_id: str) -> None:
+        self.conn.execute(
+            "DELETE FROM links WHERE (source_id=? AND target_id=?) OR (source_id=? AND target_id=?)",
+            (source_id, target_id, target_id, source_id),
+        )
+        self.conn.commit()
+
+    def get_links(self, idea_id: str) -> list[Idea]:
+        rows = self.conn.execute(
+            """SELECT i.* FROM ideas i
+               JOIN links l ON i.id = l.target_id
+               WHERE l.source_id = ?""",
+            (idea_id,),
+        ).fetchall()
+        return [Idea.from_row(dict(r)) for r in rows]
+
+    def sync_wiki_links(self, idea: Idea) -> None:
+        """Parse [[wiki links]] from body and create links to matching ideas by title."""
+        link_titles = idea.extract_wiki_links()
+        for title in link_titles:
+            target = self.conn.execute(
+                "SELECT id FROM ideas WHERE title = ? AND id != ?",
+                (title, idea.id),
+            ).fetchone()
+            if target:
+                self.link(idea.id, target["id"])
+
+    def get_graph(self, idea_id: str) -> dict:
+        """Get the 1-hop neighborhood: linked ideas + similar ideas."""
+        linked = self.get_links(idea_id)
+        similar = self.get_similar(idea_id)
+        return {"linked": linked, "similar": similar}
+
+    def get_similar(self, idea_id: str) -> list[dict]:
+        """Get similar ideas from the similarity cache."""
+        rows = self.conn.execute(
+            """SELECT i.*, s.score FROM ideas i
+               JOIN similar s ON i.id = s.similar_id
+               WHERE s.idea_id = ?
+               ORDER BY s.score DESC""",
+            (idea_id,),
+        ).fetchall()
+        return [{"idea": Idea.from_row(dict(r)), "score": r["score"]} for r in rows]
