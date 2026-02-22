@@ -5,9 +5,12 @@ import json
 import sqlite3
 import struct
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from ideaflow.core.models import Idea
-from ideaflow.core.embedder import Embedder
+
+if TYPE_CHECKING:
+    from ideaflow.core.embedder import Embedder
 
 
 class IdeaStore:

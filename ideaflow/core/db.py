@@ -3,8 +3,6 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-import sqlite_vec
-
 DEFAULT_DB_PATH = Path.home() / ".local" / "share" / "ideaflow" / "ideas.db"
 
 
@@ -14,6 +12,8 @@ def get_connection(db_path: str | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.enable_load_extension(True)
+    # Lazy import to avoid loading heavy dependencies for --help
+    import sqlite_vec
     sqlite_vec.load(conn)
     conn.enable_load_extension(False)
     conn.execute("PRAGMA journal_mode=WAL")

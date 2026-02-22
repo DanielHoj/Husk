@@ -7,7 +7,6 @@ from typing import Optional
 import typer
 
 from ideaflow.core.db import get_connection, init_db
-from ideaflow.core.embedder import Embedder
 from ideaflow.core.store import IdeaStore
 
 app = typer.Typer(name="ideaflow", help="Idea management with semantic search")
@@ -16,14 +15,23 @@ app = typer.Typer(name="ideaflow", help="Idea management with semantic search")
 _store_instance: Optional[IdeaStore] = None
 
 
-def _get_store() -> IdeaStore:
-    """Get or create the IdeaStore singleton."""
+def _get_store(with_embedder: bool = False) -> IdeaStore:
+    """Get or create the IdeaStore singleton.
+
+    Args:
+        with_embedder: If True, initialize with embedder for AI features (slower startup).
+                      Only needed for add, edit, and search commands.
+    """
     global _store_instance
     if _store_instance is None:
         db_path = os.environ.get("IDEAFLOW_DB")
         conn = get_connection(db_path)
         init_db(conn)
-        embedder = Embedder()
+        embedder = None
+        if with_embedder:
+            # Lazy import to avoid loading torch/transformers for non-AI commands
+            from ideaflow.core.embedder import Embedder
+            embedder = Embedder()
         _store_instance = IdeaStore(conn, embedder=embedder)
     return _store_instance
 
@@ -42,7 +50,7 @@ def add(
 ) -> None:
     """Add a new idea."""
     _reset_store()
-    store = _get_store()
+    store = _get_store(with_embedder=True)
     idea = store.add(title=title, tags=tag or [])
 
     if json_output:
@@ -115,7 +123,7 @@ def search(
 ) -> None:
     """Semantic search for ideas."""
     _reset_store()
-    store = _get_store()
+    store = _get_store(with_embedder=True)
     results = store.search(query, limit=limit)
 
     if json_output:
@@ -227,7 +235,7 @@ def edit(
 ) -> None:
     """Edit idea in $EDITOR."""
     _reset_store()
-    store = _get_store()
+    store = _get_store(with_embedder=True)
     idea = store.get(id_prefix) or store.get_by_prefix(id_prefix)
     if not idea:
         typer.echo(f"No idea found matching '{id_prefix}'", err=True)
