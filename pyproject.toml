@@ -2,13 +2,14 @@
 name = "ideaflow"
 version = "0.1.0"
 description = "CLI-first ideation tool with knowledge graph and semantic search"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = [
     "typer>=0.15.0",
     "sqlite-vec>=0.1.6",
     "sentence-transformers>=3.0.0",
     "mcp>=1.9.0",
     "python-ulid>=3.0.0",
+    "textual>=1.0.0",
 ]
 
 [project.optional-dependencies]
