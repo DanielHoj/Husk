@@ -1,0 +1,54 @@
+Screen {
+    layout: horizontal;
+}
+
+#left-panel {
+    width: 35%;
+    height: 100%;
+    border-right: solid $accent;
+}
+
+#right-panel {
+    width: 65%;
+    height: 100%;
+}
+
+IdeaList {
+    height: 1fr;
+}
+
+SearchInput {
+    height: 3;
+    dock: bottom;
+}
+
+DetailView {
+    height: 1fr;
+}
+
+IdeaEditor {
+    height: 1fr;
+}
+
+GraphView {
+    height: 1fr;
+}
+
+#filter-label {
+    height: 1;
+    color: $text-muted;
+    background: $surface;
+    padding: 0 1;
+}
+
+#mode-indicator {
+    dock: bottom;
+    height: 1;
+    color: $text;
+    background: $accent;
+    padding: 0 1;
+}
+
+Footer {
+    dock: bottom;
+}
