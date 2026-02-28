@@ -9,7 +9,7 @@ import typer
 from ideaflow.core.db import get_connection, init_db
 from ideaflow.core.store import IdeaStore
 
-app = typer.Typer(name="ideaflow", help="Idea management with semantic search")
+app = typer.Typer(name="ideaflow", help="Idea management with semantic search", no_args_is_help=True)
 
 # Global store instance
 _store_instance: Optional[IdeaStore] = None
