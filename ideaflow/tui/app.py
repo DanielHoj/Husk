@@ -31,10 +31,6 @@ class IdeaflowApp(App):
 
     CSS_PATH = "theme.tcss"
 
-    BINDINGS = [
-        ("q", "quit", "Quit"),
-    ]
-
     def __init__(self, store: IdeaStore | None = None, **kwargs) -> None:
         super().__init__(**kwargs)
         if store is not None:
@@ -104,12 +100,15 @@ class IdeaflowApp(App):
             self._show_detail_for_selected()
 
     def on_key(self, event: events.Key) -> None:
+        # In insert mode, let all keys pass through to the focused widget
         if self.vim.mode == VimMode.INSERT and event.key != "escape":
             return
 
+        key_name = event.key if len(event.key) > 1 else event.character or event.key
+
         if self.vim.mode == VimMode.COMMAND:
             event.prevent_default()
-            key_name = event.key if len(event.key) > 1 else event.character or event.key
+            event.stop()
             action = self.vim.handle_key(key_name)
             self._update_mode_indicator()
             if action == "command_exec":
@@ -117,14 +116,14 @@ class IdeaflowApp(App):
             return
 
         event.prevent_default()
-        key_name = event.key if len(event.key) > 1 else event.character or event.key
+        event.stop()
         action = self.vim.handle_key(key_name)
         self._update_mode_indicator()
 
         if action is not None:
-            self._dispatch_action(action)
+            self._handle_vim_action(action)
 
-    def _dispatch_action(self, action: str) -> None:
+    def _handle_vim_action(self, action: str) -> None:
         idea_list = self.query_one("#idea-list", IdeaList)
 
         if action == "cursor_down":
@@ -263,15 +262,22 @@ class IdeaflowApp(App):
     def on_search_input_submitted(self, event: SearchInput.Submitted) -> None:
         query = event.query
         self.query_one("#filter-label", Static).update(f'[search: "{query}"]')
+
+        # Try semantic search first, fall back to title substring match
         results = self.store.search(query)
-        if results:
-            idea_list = self.query_one("#idea-list", IdeaList)
-            idea_list.clear_options()
-            idea_list._idea_ids = []
-            from textual.widgets.option_list import Option
-            for idea in results:
-                tags_str = f" [{', '.join(idea.tags)}]" if idea.tags else ""
-                status_str = f" [{idea.status}]" if idea.status else ""
-                label = f"{idea.id[:8]} | {idea.title}{tags_str}{status_str}"
-                idea_list.add_option(Option(label, id=idea.id))
-                idea_list._idea_ids.append(idea.id)
+        if not results:
+            all_ideas = self.store.list_ideas()
+            query_lower = query.lower()
+            results = [i for i in all_ideas if query_lower in i.title.lower()
+                       or query_lower in i.body.lower()]
+
+        idea_list = self.query_one("#idea-list", IdeaList)
+        idea_list.clear_options()
+        idea_list._idea_ids = []
+        from textual.widgets.option_list import Option
+        for idea in results:
+            tags_str = f" [{', '.join(idea.tags)}]" if idea.tags else ""
+            status_str = f" [{idea.status}]" if idea.status else ""
+            label = f"{idea.id[:8]} | {idea.title}{tags_str}{status_str}"
+            idea_list.add_option(Option(label, id=idea.id))
+            idea_list._idea_ids.append(idea.id)
