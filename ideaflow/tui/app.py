@@ -44,6 +44,7 @@ class IdeaflowApp(App):
         self.vim = VimState()
         self._current_view = VIEW_DETAIL
         self._editing_idea_id: str | None = None
+        self._in_search = False
 
     def compose(self) -> ComposeResult:
         with Horizontal():
@@ -142,13 +143,19 @@ class IdeaflowApp(App):
         elif action == "focus_detail":
             self._show_detail_for_selected()
         elif action == "search":
+            self._in_search = True
+            self.vim.mode = VimMode.INSERT
+            self._update_mode_indicator()
             self.query_one("#search", SearchInput).focus_input()
         elif action in ("enter_insert", "edit"):
             self._start_editing()
         elif action == "add":
             self._start_adding()
         elif action == "exit_insert":
-            self._finish_editing()
+            if self._in_search:
+                self._exit_search()
+            else:
+                self._finish_editing()
         elif action == "delete":
             self._delete_selected()
         elif action == "cycle_todo":
@@ -174,6 +181,15 @@ class IdeaflowApp(App):
         editor.clear()
         self._show_view(VIEW_EDITOR)
         editor.title_input.focus()
+
+    def _exit_search(self) -> None:
+        """Exit search mode: clear filter, restore full list, refocus."""
+        self._in_search = False
+        self.query_one("#search", SearchInput).clear()
+        self.query_one("#filter-label", Static).update("")
+        idea_list = self.query_one("#idea-list", IdeaList)
+        idea_list.refresh_ideas()
+        idea_list.focus()
 
     def _finish_editing(self) -> None:
         editor = self.query_one("#editor", IdeaEditor)
@@ -260,6 +276,8 @@ class IdeaflowApp(App):
                 self._show_detail_for_selected()
 
     def on_search_input_submitted(self, event: SearchInput.Submitted) -> None:
+        self._in_search = False
+        self.vim.mode = VimMode.NORMAL
         query = event.query
         self.query_one("#filter-label", Static).update(f'[search: "{query}"]')
 
@@ -281,3 +299,5 @@ class IdeaflowApp(App):
             label = f"{idea.id[:8]} | {idea.title}{tags_str}{status_str}"
             idea_list.add_option(Option(label, id=idea.id))
             idea_list._idea_ids.append(idea.id)
+        idea_list.focus()
+        self._update_mode_indicator()
