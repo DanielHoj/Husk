@@ -9,7 +9,7 @@ import typer
 from ideaflow.core.db import get_connection, init_db
 from ideaflow.core.store import IdeaStore
 
-app = typer.Typer(name="ideaflow", help="Idea management with semantic search", no_args_is_help=True)
+app = typer.Typer(name="ideaflow", help="Idea management with semantic search", invoke_without_command=True)
 
 # Global store instance
 _store_instance: Optional[IdeaStore] = None
@@ -40,6 +40,15 @@ def _reset_store() -> None:
     """Reset the store singleton (for testing)."""
     global _store_instance
     _store_instance = None
+
+
+@app.callback()
+def main(ctx: typer.Context) -> None:
+    """Idea management with semantic search."""
+    if ctx.invoked_subcommand is None:
+        from ideaflow.tui.app import IdeaflowApp
+        tui_app = IdeaflowApp()
+        tui_app.run()
 
 
 @app.command("add")
